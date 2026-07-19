@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { connectStream, fetchSymbols, type Snapshot, type OrderBook, type Metrics } from "./api";
-import { OrderBook } from "./components/OrderBook";
+import { OrderBook as OrderBookPanel } from "./components/OrderBook";
 import { MetricsBar } from "./components/MetricsBar";
 import { PriceChart } from "./components/PriceChart";
 import { VolumeChart, SymbolPicker } from "./components/VolumeChart";
@@ -51,7 +51,7 @@ export function App() {
       <SymbolPicker symbols={symbols.length ? symbols : [active]} active={active} onSelect={setActive} />
       <MetricsBar m={metrics} />
       <div className="grid">
-        <OrderBook book={book} />
+        <OrderBookPanel book={book} />
         <div className="charts">
           <PriceChart metrics={metrics} />
           <VolumeChart metrics={metrics} />
