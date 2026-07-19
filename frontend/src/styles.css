@@ -1,0 +1,45 @@
+:root {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --border: #30363d;
+  --text: #c9d1d9;
+  --muted: #8b949e;
+  --bid: #2ea043;
+  --ask: #f85149;
+  --accent: #4fd1c5;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.app { max-width: 1200px; margin: 0 auto; padding: 16px; }
+header { display: flex; align-items: center; justify-content: space-between; }
+h1 { font-size: 20px; margin: 0; }
+.dot { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+.dot.on { background: #1f6f3a; color: #d7ffd9; }
+.dot.off { background: #6e2020; color: #ffd7d7; }
+.symbols { display: flex; gap: 8px; margin: 12px 0; }
+.sym { background: var(--panel); color: var(--text); border: 1px solid var(--border); padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+.sym.active { border-color: var(--accent); color: var(--accent); }
+.metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.metric { display: flex; flex-direction: column; }
+.metric label { font-size: 11px; color: var(--muted); }
+.metric span { font-size: 16px; font-variant-numeric: tabular-nums; }
+.pos { color: var(--bid); }
+.neg { color: var(--ask); }
+.grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 14px; }
+.book { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.book h3, .chart h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.book-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.book-head { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.book-row { position: relative; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; font-size: 13px; padding: 2px 6px; }
+.book-row .depth { position: absolute; right: 0; top: 0; bottom: 0; background: #1b3a2a55; z-index: 0; }
+.book-row.ask .depth { background: #3a1b1b55; }
+.book-row .px, .book-row .sz { position: relative; z-index: 1; }
+.book-row.bid .px { color: var(--bid); }
+.book-row.ask .px { color: var(--ask); }
+.charts { display: flex; flex-direction: column; gap: 14px; }
+.chart { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
