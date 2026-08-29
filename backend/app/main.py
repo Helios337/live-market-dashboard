@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -5,9 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import routes, ws
 from app.config import settings
-from app.feed.manager import FeedManager
+from app.state import manager
 
-manager = FeedManager()
+# uvicorn configures its own loggers but not the root handler, so app-level
+# loggers (feed manager, binance feed) would be lost without this.
+logging.basicConfig(level=logging.INFO)
 
 
 @asynccontextmanager
@@ -25,4 +28,5 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(routes.router)
+app.include_router(routes.protected)
 app.include_router(ws.router)

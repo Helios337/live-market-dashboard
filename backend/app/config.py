@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     redis_url: str = ""
     database_url: str = ""
     start_notional: float = 0.0
+    # Optional shared-secret auth. Empty = no auth (offline/dev default).
+    # When set, /api requires the X-API-Key header (health stays public)
+    # and /ws/stream requires ?key=<api_key>.
+    api_key: str = ""
 
     @property
     def symbol_list(self) -> list[str]:

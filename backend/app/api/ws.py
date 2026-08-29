@@ -1,21 +1,21 @@
 import json
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from starlette.status import WS_1008_POLICY_VIOLATION
 
-from app.feed.manager import FeedManager
+from app.api.auth import ws_authorized
+from app.state import manager
 
 router = APIRouter()
 
 
-def get_manager() -> FeedManager:
-    from app.main import manager
-
-    return manager
-
-
 @router.websocket("/ws/stream/{symbol}")
-async def stream(ws: WebSocket, symbol: str, manager: FeedManager = Depends(get_manager)):
+async def stream(ws: WebSocket, symbol: str):
     symbol = symbol.upper()
+    if not ws_authorized(ws):
+        # reject during the handshake, before accepting the socket
+        await ws.close(code=WS_1008_POLICY_VIOLATION)
+        return
     if symbol not in manager.states:
         await ws.accept()
         await ws.send_json({"error": f"symbol {symbol} not tracked"})
