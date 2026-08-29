@@ -45,14 +45,5 @@ class Cache:
         raws = await self._r.lrange(f"trades:{symbol}", -limit, -1)
         return [Trade.model_validate_json(r) for r in raws]
 
-    async def publish(self, symbol: str, payload: str) -> None:
-        # used by manager to fan out to subscribers via Redis pub/sub
-        await self._r.publish(f"stream:{symbol}", payload)
-
-    async def subscribe(self, symbol: str):
-        pubsub = self._r.pubsub()
-        await pubsub.subscribe(f"stream:{symbol}")
-        return pubsub
-
     async def close(self) -> None:
         await self._r.aclose()

@@ -1,6 +1,8 @@
 import asyncio
 import json
-import time
+import logging
+import random
+import re
 
 from app.cache.cache import Cache
 from app.db import repository
@@ -9,6 +11,12 @@ from app.feed import make_feed
 from app.schemas import Metrics, OrderBook, Trade
 from app.services import metrics as mcalc
 from app.services.paper import PaperAccount
+
+logger = logging.getLogger(__name__)
+
+# Exchange-style symbol format (e.g. BTCUSDT, ETHUSDT, 1000SHIBUSDT).
+SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,20}$")
+MAX_SYMBOLS = 20
 
 
 class SymbolState:
@@ -19,6 +27,7 @@ class SymbolState:
         self.paper = PaperAccount()
         self.latest_metrics: Metrics | None = None
         self.subscribers: list[asyncio.Queue] = []
+        self.dropped_frames: int = 0
         self._task: asyncio.Task | None = None
 
 
@@ -33,6 +42,14 @@ class FeedManager:
         self._latency_base_ms = 1.5  # simulated processing latency
 
     async def start(self, symbols: list[str]) -> None:
+        if not symbols:
+            raise ValueError("no symbols configured (SYMBOLS is empty)")
+        symbols = list(dict.fromkeys(symbols))  # dedupe, preserve order
+        invalid = [s for s in symbols if not SYMBOL_RE.match(s)]
+        if invalid:
+            raise ValueError(f"invalid symbol format: {', '.join(invalid)}")
+        if len(symbols) > MAX_SYMBOLS:
+            raise ValueError(f"too many symbols: {len(symbols)} (max {MAX_SYMBOLS})")
         # (Re)initialize the cache so a restart after stop() works.
         self.cache = Cache()
         await self.cache.ensure()
@@ -44,18 +61,19 @@ class FeedManager:
             state._task = asyncio.create_task(self._run_symbol(state))
 
     async def stop(self) -> None:
-        for st in self.states.values():
-            if st._task:
-                st._task.cancel()
+        tasks = [st._task for st in self.states.values() if st._task]
+        for t in tasks:
+            t.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         await self.cache.close()
 
     async def _run_symbol(self, state: SymbolState) -> None:
         feed = make_feed(state.symbol)
 
         async def on_trade(t: Trade) -> None:
-            recv = time.time()
             # simulated processing latency: small jitter so avg/p95 differ
-            jitter = self._latency_base_ms + __import__("random").uniform(0, 3.0)
+            jitter = self._latency_base_ms + random.uniform(0, 3.0)
             state.metrics.record_latency(jitter)
             state.metrics.record_volume(t.ts, t.qty)
             state.paper.apply_fill(t.price, t.qty, t.side)
@@ -74,6 +92,10 @@ class FeedManager:
             await feed.run(on_trade, on_book)
         except asyncio.CancelledError:
             raise
+        except Exception:
+            # Without this, a dead feed task fails silently and the symbol
+            # just stops updating. Log loudly; the process stays up.
+            logger.exception("feed for %s stopped unexpectedly", state.symbol)
 
     async def _emit(self, state: SymbolState) -> None:
         b = state.book
@@ -100,7 +122,12 @@ class FeedManager:
         state.latest_metrics = m
         payload = json.dumps({"book": b.model_dump(), "metrics": m.model_dump()})
         for q in list(state.subscribers):
-            await q.put(payload)
+            # Never block the feed on a slow consumer: drop the frame for
+            # that subscriber and count it, instead of stalling everyone.
+            try:
+                q.put_nowait(payload)
+            except asyncio.QueueFull:
+                state.dropped_frames += 1
 
     # --- subscriber API (used by WS handler) ---
     def subscribe(self, symbol: str) -> asyncio.Queue:
