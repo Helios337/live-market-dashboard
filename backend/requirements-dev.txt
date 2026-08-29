@@ -1,0 +1,5 @@
+# Dev/test dependencies. CI and local tests install this on top of prod deps.
+-r requirements.txt
+pytest==8.3.2
+pytest-asyncio==0.23.8
+httpx==0.27.0
