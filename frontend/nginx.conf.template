@@ -1,0 +1,32 @@
+# Frontend container: static assets plus same-origin proxying of REST and WS
+# to the backend service, so the browser never talks to the backend directly.
+# Rendered by the nginx entrypoint (envsubst) from BACKEND_API_KEY. When the
+# variable is empty the X-API-Key header is simply not sent, which matches
+# the backend's auth-disabled default.
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location /api/ {
+        proxy_pass http://backend:4300;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-API-Key "${BACKEND_API_KEY}";
+    }
+
+    location /ws/ {
+        proxy_pass http://backend:4300;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-API-Key "${BACKEND_API_KEY}";
+        proxy_read_timeout 3600s;
+    }
+
+    location / {
+        try_files $uri /index.html;
+    }
+}

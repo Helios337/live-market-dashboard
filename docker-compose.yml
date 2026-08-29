@@ -1,10 +1,14 @@
-version: "3.9"
-
 services:
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
   postgres:
     image: postgres:16-alpine
@@ -16,6 +20,12 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U market -d market"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
   backend:
     build:
@@ -26,19 +36,36 @@ services:
       REDIS_URL: redis://redis:6379/0
       DATABASE_URL: postgresql+asyncpg://market:market@postgres:5432/market
       BACKEND_PORT: "4300"
+      # Set API_KEY in your shell/env to lock down /api and /ws. Empty = open.
+      API_KEY: ${API_KEY:-}
     ports:
       - "4300:4300"
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4300/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
+    environment:
+      # Injected into proxied requests by the nginx template. Keep in sync
+      # with the backend's API_KEY.
+      BACKEND_API_KEY: ${API_KEY:-}
     ports:
-      - "5173:5173"
+      - "5173:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_started
+    restart: unless-stopped
 
 volumes:
   pgdata:
