@@ -1,32 +1,36 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { connectStream, fetchSymbols, type Snapshot, type OrderBook, type Metrics } from "../api";
+import type { Metrics } from "../api";
 
-export function VolumeChart({ metrics }: { metrics: Metrics | null }) {
+export function VolumeChart({ metrics, symbol }: { metrics: Metrics | null; symbol: string }) {
+  const [data, setData] = useState<{ t: number; v: number }[]>([]);
+  const lastTs = useRef<number>(0);
+
+  // reset history when the active symbol changes
+  useEffect(() => {
+    setData([]);
+    lastTs.current = 0;
+  }, [symbol]);
+
+  useEffect(() => {
+    if (metrics && metrics.symbol === symbol && metrics.ts !== lastTs.current) {
+      lastTs.current = metrics.ts;
+      setData((prev) => [...prev.slice(-119), { t: metrics.ts, v: metrics.volume_window ?? 0 }]);
+    }
+  }, [metrics, symbol]);
+
   return (
     <div className="chart">
       <h3>Volume (rolling 10s)</h3>
       <ResponsiveContainer width="100%" height={160}>
-        <BarChart data={[{ name: "vol", v: metrics?.volume_window ?? 0 }]}>
+        <BarChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#222" />
-          <XAxis dataKey="name" hide />
+          <XAxis dataKey="t" hide />
           <YAxis tick={{ fill: "#aaa", fontSize: 11 }} width={48} />
-          <Tooltip contentStyle={{ background: "#111", border: "1px solid #333" }} cursor={{ fill: "#ffffff10" }} />
+          <Tooltip contentStyle={{ background: "#111", border: "1px solid #333" }} cursor={{ fill: "#ffffff10" }} labelFormatter={(t) => new Date(Number(t)).toLocaleTimeString()} />
           <Bar dataKey="v" fill="#f6ad55" />
         </BarChart>
       </ResponsiveContainer>
-    </div>
-  );
-}
-
-export function SymbolPicker({ symbols, active, onSelect }: { symbols: string[]; active: string; onSelect: (s: string) => void }) {
-  return (
-    <div className="symbols">
-      {symbols.map((s) => (
-        <button key={s} className={s === active ? "sym active" : "sym"} onClick={() => onSelect(s)}>
-          {s}
-        </button>
-      ))}
     </div>
   );
 }

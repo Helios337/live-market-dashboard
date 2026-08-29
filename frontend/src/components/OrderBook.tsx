@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid } from "recharts";
-import type { OrderBook, Metrics } from "../api";
+import { useMemo } from "react";
+import type { OrderBook } from "../api";
 
 const TOP_N = 10;
 

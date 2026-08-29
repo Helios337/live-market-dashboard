@@ -2,7 +2,7 @@ import React from "react";
 import type { Metrics } from "../api";
 
 function fmt(n: number | null, d = 2): string {
-  return n === null || n === undefined ? "—" : n.toFixed(d);
+  return n === null || n === undefined ? "-" : n.toFixed(d);
 }
 
 export function MetricsBar({ m }: { m: Metrics | null }) {

@@ -33,12 +33,23 @@ export interface Snapshot {
 
 const proto = location.protocol === "https:" ? "wss" : "ws";
 
+// Optional shared-secret auth. Set VITE_API_KEY at build/dev time to talk to
+// a backend with API_KEY configured. In the docker deployment the key is
+// injected server-side by nginx, so the browser never needs it.
+const API_KEY: string = import.meta.env.VITE_API_KEY ?? "";
+
+function authHeaders(init?: RequestInit): RequestInit | undefined {
+  if (!API_KEY) return init;
+  return { ...init, headers: { ...init?.headers, "X-API-Key": API_KEY } };
+}
+
 export function connectStream(
   symbol: string,
   onMessage: (s: Snapshot) => void,
   onStatus: (connected: boolean) => void
 ) {
-  const ws = new WebSocket(`${proto}://${location.host}/ws/stream/${symbol}`);
+  const qs = API_KEY ? `?key=${encodeURIComponent(API_KEY)}` : "";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/stream/${symbol}${qs}`);
   ws.onopen = () => onStatus(true);
   ws.onclose = () => onStatus(false);
   ws.onmessage = (ev) => {
@@ -53,7 +64,7 @@ export function connectStream(
 }
 
 export async function fetchSymbols(): Promise<string[]> {
-  const r = await fetch("/api/symbols");
+  const r = await fetch("/api/symbols", authHeaders());
   const j = await r.json();
   return j.symbols as string[];
 }

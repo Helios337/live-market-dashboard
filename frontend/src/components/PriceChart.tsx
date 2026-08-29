@@ -1,17 +1,23 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import type { Metrics } from "../api";
 
-export function PriceChart({ metrics }: { metrics: Metrics | null }) {
+export function PriceChart({ metrics, symbol }: { metrics: Metrics | null; symbol: string }) {
   const [data, setData] = useState<{ t: number; mid: number | null }[]>([]);
   const lastTs = useRef<number>(0);
 
+  // reset history when the active symbol changes so charts never mix feeds
   useEffect(() => {
-    if (metrics && metrics.mid !== null && metrics.ts !== lastTs.current) {
+    setData([]);
+    lastTs.current = 0;
+  }, [symbol]);
+
+  useEffect(() => {
+    if (metrics && metrics.symbol === symbol && metrics.mid !== null && metrics.ts !== lastTs.current) {
       lastTs.current = metrics.ts;
       setData((prev) => [...prev.slice(-119), { t: metrics.ts, mid: metrics.mid }]);
     }
-  }, [metrics]);
+  }, [metrics, symbol]);
 
   return (
     <div className="chart">
