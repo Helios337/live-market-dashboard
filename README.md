@@ -17,19 +17,18 @@ The project mirrors the responsibilities of a Platform/Core engineering role: in
 
 ## Architecture
 
-```
-feed (simulated | binance)
-   |  trades + order books
-   v
-FeedManager --> MetricsCalc (latency/volume) + PaperAccount (PnL)
-   |                |
-   |                +-> Redis (hot order book + recent trades)  [fakeredis fallback]
-   |                +-> Postgres / SQLite (trade + snapshot history)
-   |                +-> in-process subscribers (WebSocket clients)
-   v
-FastAPI (REST + /ws/stream/{symbol})
-   v
-React + TypeScript + Vite dashboard (order book, metrics, charts)
+```mermaid
+flowchart TD
+    feed["Feed<br/>simulated or Binance"] --> manager["FeedManager"]
+    manager --> metrics["Latency, volume and paper profit"]
+    manager --> redis[("Redis<br/>hot order book, fakeredis fallback")]
+    manager --> sql[("Postgres or SQLite<br/>trade history")]
+    manager --> subs["WebSocket subscribers"]
+    metrics --> api["FastAPI<br/>REST and /ws/stream"]
+    redis --> api
+    sql --> api
+    subs --> api
+    api --> ui["React dashboard<br/>order book, metrics, charts"]
 ```
 
 Each symbol runs an independent feed task. Every tick updates the book, cache, metrics, and paper account, persists history, and fans out a JSON snapshot to WebSocket subscribers. Fanout never blocks: a subscriber that cannot keep up has frames dropped for it (counted in `dropped_frames`) while everyone else keeps streaming.
