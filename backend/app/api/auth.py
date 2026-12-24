@@ -10,7 +10,8 @@ def key_matches(provided: str | None) -> bool:
         return True
     if not provided:
         return False
-    return secrets.compare_digest(provided, settings.api_key)
+    # As bytes: compare_digest refuses text with non-ASCII characters.
+    return secrets.compare_digest(provided.encode(), settings.api_key.encode())
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> None:

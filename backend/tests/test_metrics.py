@@ -21,21 +21,28 @@ def test_volume_window_sums_recent():
     base = 1_000_000_000_000
     for i in range(5):
         m.record_volume(base + i * 1000, 2.0)
-    assert abs(m.volume() - 10.0) < 1e-9
+    assert abs(m.volume(base + 4000) - 10.0) < 1e-9
 
 
 def test_volume_window_expires_old():
     m = MetricsCalc(volume_seconds=1.0)
     m.record_volume(1_000_000, 5.0)      # far in the past
     m.record_volume(2_000_000, 3.0)      # recent
-    assert abs(m.volume() - 3.0) < 1e-9
+    assert abs(m.volume(2_000_000) - 3.0) < 1e-9
+
+
+def test_volume_window_empties_without_new_trades():
+    m = MetricsCalc(volume_seconds=10.0)
+    m.record_volume(50_000, 5.0)
+    assert m.volume(60_000) == 5.0
+    assert m.volume(60_001) == 0.0
 
 
 def test_empty_metrics_none():
     m = MetricsCalc()
     assert m.latency_avg() is None
     assert m.latency_p95() is None
-    assert m.volume() == 0.0
+    assert m.volume(0) == 0.0
 
 
 def test_latency_window_capped():

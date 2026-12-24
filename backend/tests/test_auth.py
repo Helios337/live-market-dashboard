@@ -31,8 +31,14 @@ async def test_missing_key_rejected(client, keyed):
     assert r.status_code == 401
 
 
-async def test_wrong_key_rejected(client, keyed):
-    r = await client.get("/api/symbols", headers={"X-API-Key": "nope"})
+@pytest.mark.parametrize("key", [b"nope", "schl\u00fcssel".encode("latin-1")])
+async def test_wrong_key_rejected(client, keyed, key):
+    r = await client.get("/api/symbols", headers={b"X-API-Key": key})
+    assert r.status_code == 401
+
+
+async def test_orders_need_the_key(client, keyed):
+    r = await client.post("/api/orders", json={"symbol": "BTCUSDT", "side": "buy", "qty": 1})
     assert r.status_code == 401
 
 

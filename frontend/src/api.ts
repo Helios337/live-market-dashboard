@@ -26,9 +26,27 @@ export interface Metrics {
   unrealized_pnl: number;
 }
 
+export interface ChartPoint {
+  ts: number;
+  mid: number | null;
+  volume: number;
+}
+
 export interface Snapshot {
   book: OrderBook;
   metrics: Metrics;
+  /** Only in the first frame: one point per second from before the page was opened. */
+  chart?: ChartPoint[];
+}
+
+export type Side = "buy" | "sell";
+
+export interface Order {
+  symbol: string;
+  side: Side;
+  qty: number;
+  price: number;
+  ts: number;
 }
 
 const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -37,11 +55,6 @@ const proto = location.protocol === "https:" ? "wss" : "ws";
 // a backend with API_KEY configured. In the docker deployment the key is
 // injected server-side by nginx, so the browser never needs it.
 const API_KEY: string = import.meta.env.VITE_API_KEY ?? "";
-
-function authHeaders(init?: RequestInit): RequestInit | undefined {
-  if (!API_KEY) return init;
-  return { ...init, headers: { ...init?.headers, "X-API-Key": API_KEY } };
-}
 
 export function connectStream(
   symbol: string,
@@ -63,8 +76,18 @@ export function connectStream(
   return ws;
 }
 
-export async function fetchSymbols(): Promise<string[]> {
-  const r = await fetch("/api/symbols", authHeaders());
-  const j = await r.json();
-  return j.symbols as string[];
+async function request<T>(path: string, body?: object): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (API_KEY) headers["X-API-Key"] = API_KEY;
+  if (body) headers["Content-Type"] = "application/json";
+  const r = await fetch(`/api${path}`, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body) }).catch(() => {
+    throw new Error("The server does not answer.");
+  });
+  if (r.ok) return r.json();
+  const { detail } = await r.json().catch(() => ({ detail: null }));
+  throw new Error(typeof detail === "string" ? detail : `The server answered with an error (${r.status}).`);
 }
+
+export const fetchSymbols = async () => (await request<{ symbols: string[] }>("/symbols")).symbols;
+export const fetchOrders = (symbol: string) => request<Order[]>(`/orders/${symbol}?limit=5`);
+export const placeOrder = (order: { symbol: string; side: Side; qty: number }) => request<Order>("/orders", order);

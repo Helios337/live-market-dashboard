@@ -1,78 +1,50 @@
-import { useEffect, useState } from "react";
-import { connectStream, fetchSymbols, type Snapshot, type OrderBook, type Metrics } from "./api";
-import { OrderBook as OrderBookPanel } from "./components/OrderBook";
+import { useMarket, type Status } from "./useMarket";
+import { priceDecimals } from "./format";
+import { OrderBook } from "./components/OrderBook";
 import { MetricsBar } from "./components/MetricsBar";
+import { OrderTicket } from "./components/OrderTicket";
 import { PriceChart } from "./components/PriceChart";
 import { VolumeChart } from "./components/VolumeChart";
+import { axisWidth } from "./components/chart";
+
+const STATUS: Record<Status, { label: string; className: string }> = {
+  live: { label: "LIVE", className: "dot on" },
+  silent: { label: "No new prices", className: "dot warn" },
+  offline: { label: "Reconnecting...", className: "dot off" },
+};
 
 export function App() {
-  const [symbols, setSymbols] = useState<string[]>([]);
-  const [active, setActive] = useState<string>("BTCUSDT");
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [connected, setConnected] = useState(false);
-
-  useEffect(() => {
-    fetchSymbols().then((s) => {
-      if (s.length) setSymbols(s);
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    setSnapshot(null);
-    let ws: WebSocket | null = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let closed = false;
-
-    const handleStatus = (ok: boolean) => {
-      if (closed) return;
-      setConnected(ok);
-      if (!ok) timer = setTimeout(connect, 1500);
-    };
-
-    const connect = () => {
-      ws = connectStream(active, (s) => !closed && setSnapshot(s), handleStatus);
-    };
-
-    connect();
-
-    return () => {
-      closed = true;
-      // unlink callbacks before closing so no reconnect is scheduled
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-      }
-      if (timer) clearTimeout(timer);
-    };
-  }, [active]);
-
-  const book: OrderBook | null = snapshot?.book ?? null;
-  const metrics: Metrics | null = snapshot?.metrics ?? null;
+  const { symbols, active, choose, status, problem, snapshot, chart } = useMarket();
+  const decimals = priceDecimals(snapshot?.book ?? null);
+  // The same for both charts, so that their time axes line up.
+  const axis = axisWidth(snapshot?.metrics.mid ?? 0, decimals);
 
   return (
     <div className="app">
       <header>
         <h1>Live Market Dashboard</h1>
-        <span className={connected ? "dot on" : "dot off"}>
-          {connected ? "LIVE" : "reconnecting..."}
-        </span>
+        <span role="status" className={STATUS[status].className}>{STATUS[status].label}</span>
       </header>
       <div className="symbols">
-        {(symbols.length ? symbols : [active]).map((s) => (
-          <button key={s} className={s === active ? "sym active" : "sym"} onClick={() => setActive(s)}>
+        {symbols.map((s) => (
+          <button key={s} className={s === active ? "sym active" : "sym"} aria-pressed={s === active} onClick={() => choose(s)}>
             {s}
           </button>
         ))}
       </div>
-      <MetricsBar m={metrics} />
+      <MetricsBar m={snapshot?.metrics ?? null} decimals={decimals} problem={problem} />
       <div className="grid">
-        <OrderBookPanel book={book} />
-        <div className="charts">
-          <PriceChart metrics={metrics} symbol={active} />
-          <VolumeChart metrics={metrics} symbol={active} />
+        <div className="column">
+          <OrderBook book={snapshot?.book ?? null} decimals={decimals} />
+          {active && (
+            <OrderTicket key={active} symbol={active} position={snapshot?.metrics.position ?? 0} decimals={decimals} live={status === "live"} />
+          )}
+        </div>
+        <div className="column">
+          <PriceChart data={chart} decimals={decimals} width={axis} />
+          <VolumeChart data={chart} width={axis} />
         </div>
       </div>
     </div>
   );
 }
-

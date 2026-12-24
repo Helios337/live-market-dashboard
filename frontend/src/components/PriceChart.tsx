@@ -1,36 +1,21 @@
-import { useEffect, useRef, useState } from "react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import type { Metrics } from "../api";
+import type { ChartPoint } from "../api";
+import { fmt } from "../format";
+import { GRID, MARGIN, TIME_AXIS, TOOLTIP, VALUE_AXIS } from "./chart";
 
-export function PriceChart({ metrics, symbol }: { metrics: Metrics | null; symbol: string }) {
-  const [data, setData] = useState<{ t: number; mid: number | null }[]>([]);
-  const lastTs = useRef<number>(0);
-
-  // reset history when the active symbol changes so charts never mix feeds
-  useEffect(() => {
-    setData([]);
-    lastTs.current = 0;
-  }, [symbol]);
-
-  useEffect(() => {
-    if (metrics && metrics.symbol === symbol && metrics.mid !== null && metrics.ts !== lastTs.current) {
-      lastTs.current = metrics.ts;
-      setData((prev) => [...prev.slice(-119), { t: metrics.ts, mid: metrics.mid }]);
-    }
-  }, [metrics, symbol]);
-
+export function PriceChart({ data, decimals, width }: { data: ChartPoint[]; decimals: number; width: number }) {
   return (
-    <div className="chart">
-      <h3>Mid Price</h3>
-      <ResponsiveContainer width="100%" height={200}>
-        <LineChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#222" />
-          <XAxis dataKey="t" hide />
-          <YAxis domain={["auto", "auto"]} tick={{ fill: "#aaa", fontSize: 11 }} width={48} />
-          <Tooltip contentStyle={{ background: "#111", border: "1px solid #333" }} labelFormatter={(t) => new Date(Number(t)).toLocaleTimeString()} />
-          <Line type="monotone" dataKey="mid" stroke="#4fd1c5" dot={false} isAnimationActive={false} />
+    <section className="panel">
+      <h2>Mid price</h2>
+      <ResponsiveContainer width="100%" height={220}>
+        <LineChart data={data} margin={MARGIN}>
+          <CartesianGrid {...GRID} />
+          <XAxis {...TIME_AXIS} />
+          <YAxis {...VALUE_AXIS} domain={["auto", "auto"]} width={width} tickFormatter={(v: number) => fmt(v, decimals)} />
+          <Tooltip {...TOOLTIP} formatter={(v: number) => [fmt(v, decimals), "Mid price"]} />
+          <Line dataKey="mid" stroke="#4fd1c5" strokeWidth={2} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
-    </div>
+    </section>
   );
 }

@@ -3,6 +3,9 @@ from app.schemas import OrderBook, Trade
 import asyncio
 
 
+START_PRICE = 1966.1868
+
+
 async def collect(symbol, n_trades=5, n_books=3):
     feed = SimulatedFeed(symbol, seed=42)
     trades = []
@@ -59,6 +62,11 @@ def test_trade_fields_valid():
     assert t.price > 0
     assert t.qty > 0
     assert t.side in ("buy", "sell")
+
+
+def test_simulation_is_the_same_in_every_run():
+    # A fixed value, because hash() differs between processes, not within one.
+    assert round(SimulatedFeed("BTCUSDT").mid, 4) == START_PRICE
 
 
 def test_simulated_is_deterministic_with_seed():
