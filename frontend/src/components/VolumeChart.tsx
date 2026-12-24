@@ -1,36 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import type { Metrics } from "../api";
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import type { ChartPoint } from "../api";
+import { fmt } from "../format";
+import { GRID, MARGIN, TIME_AXIS, TOOLTIP, VALUE_AXIS } from "./chart";
 
-export function VolumeChart({ metrics, symbol }: { metrics: Metrics | null; symbol: string }) {
-  const [data, setData] = useState<{ t: number; v: number }[]>([]);
-  const lastTs = useRef<number>(0);
-
-  // reset history when the active symbol changes
-  useEffect(() => {
-    setData([]);
-    lastTs.current = 0;
-  }, [symbol]);
-
-  useEffect(() => {
-    if (metrics && metrics.symbol === symbol && metrics.ts !== lastTs.current) {
-      lastTs.current = metrics.ts;
-      setData((prev) => [...prev.slice(-119), { t: metrics.ts, v: metrics.volume_window ?? 0 }]);
-    }
-  }, [metrics, symbol]);
-
+export function VolumeChart({ data, width }: { data: ChartPoint[]; width: number }) {
   return (
-    <div className="chart">
-      <h3>Volume (rolling 10s)</h3>
-      <ResponsiveContainer width="100%" height={160}>
-        <BarChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#222" />
-          <XAxis dataKey="t" hide />
-          <YAxis tick={{ fill: "#aaa", fontSize: 11 }} width={48} />
-          <Tooltip contentStyle={{ background: "#111", border: "1px solid #333" }} cursor={{ fill: "#ffffff10" }} labelFormatter={(t) => new Date(Number(t)).toLocaleTimeString()} />
-          <Bar dataKey="v" fill="#f6ad55" />
-        </BarChart>
+    <section className="panel">
+      <h2>Volume in the last 10 seconds</h2>
+      <ResponsiveContainer width="100%" height={180}>
+        <AreaChart data={data} margin={MARGIN}>
+          <CartesianGrid {...GRID} />
+          <XAxis {...TIME_AXIS} />
+          <YAxis {...VALUE_AXIS} width={width} />
+          <Tooltip {...TOOLTIP} formatter={(v: number) => [fmt(v), "Volume"]} />
+          <Area dataKey="volume" stroke="#f6ad55" strokeWidth={2} fill="#f6ad55" fillOpacity={0.2} isAnimationActive={false} />
+        </AreaChart>
       </ResponsiveContainer>
-    </div>
+    </section>
   );
 }

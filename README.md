@@ -1,6 +1,6 @@
 # Live Market-Data / Trading-Analytics Dashboard
 
-An internal web application that ingests a live (or simulated) market feed, maintains a real-time order book and a paper trading position, computes key analytics (P&L, latency, volume, spread), caches hot data in Redis, persists history in Postgres, and streams live snapshots to a React dashboard over WebSockets.
+An internal web application that ingests a live (or simulated) market feed, maintains a real-time order book, lets you place paper orders against it, computes key analytics (P&L, latency, volume, spread), caches hot data in Redis, persists history in Postgres, and streams live snapshots to a React dashboard over WebSockets.
 
 The project mirrors the responsibilities of a Platform/Core engineering role: internal web apps for live data streams, reliable asynchronous Python for trading-adjacent processes, FastAPI services, databases and caching, and containerized deployment.
 
@@ -8,11 +8,15 @@ The project mirrors the responsibilities of a Platform/Core engineering role: in
 
 - Pluggable market feed: deterministic offline simulator or live Binance public stream with automatic reconnect and backoff.
 - Real-time order book (20 levels per side) with depth visualization.
-- Rolling analytics: bid/ask spread, mid price, trade latency (avg/p95), 10-second volume window.
-- Paper trading account with correct position, weighted entry, realized and unrealized PnL, including position flips.
+- Rolling analytics: bid/ask spread, mid price, 10-second volume window, and trade latency (avg/p95), measured from each trade's own time stamp until it is processed here.
+- Paper trading: buy, sell or close a position from the dashboard.
+  Orders fill at once against the live order book, level by level, so a large order gets a worse price.
+  The account keeps position, weighted entry, realized and unrealized PnL, including position flips, and survives a restart.
 - Redis-backed hot cache for books and recent trades, with an in-process fakeredis fallback so the app runs with zero external services.
 - Postgres (or SQLite) trade and snapshot history via async SQLAlchemy.
-- WebSocket streaming with per-subscriber backpressure: a slow client gets dropped frames, never a stalled feed.
+- WebSocket streaming with per-subscriber backpressure: a slow client misses the oldest frames and never stalls the feed.
+- Prices keep flowing while Redis or the database is down; what they missed is written once they are back.
+- The page says so when prices are old or the connection is gone, instead of showing them as live.
 - Optional shared-secret API auth, health checks, and a production nginx deployment.
 
 ## Architecture
@@ -21,17 +25,28 @@ The project mirrors the responsibilities of a Platform/Core engineering role: in
 flowchart TD
     feed["Feed<br/>simulated or Binance"] --> manager["FeedManager"]
     manager --> metrics["Latency, volume and paper profit"]
-    manager --> redis[("Redis<br/>hot order book, fakeredis fallback")]
-    manager --> sql[("Postgres or SQLite<br/>trade history")]
+    manager --> writer["Batch writers"]
+    writer --> redis[("Redis<br/>hot order book, fakeredis fallback")]
+    writer --> sql[("Postgres or SQLite<br/>trades, prices, orders")]
     manager --> subs["WebSocket subscribers"]
     metrics --> api["FastAPI<br/>REST and /ws/stream"]
     redis --> api
     sql --> api
     subs --> api
     api --> ui["React dashboard<br/>order book, metrics, charts"]
+    ui -->|"paper orders"| api
 ```
 
-Each symbol runs an independent feed task. Every tick updates the book, cache, metrics, and paper account, persists history, and fans out a JSON snapshot to WebSocket subscribers. Fanout never blocks: a subscriber that cannot keep up has frames dropped for it (counted in `dropped_frames`) while everyone else keeps streaming.
+Each symbol runs an independent feed task.
+Every tick updates the book and the metrics in memory and fans out a JSON snapshot to WebSocket subscribers.
+Fanout never blocks: a subscriber that cannot keep up misses its oldest frames (counted in `dropped_frames`) while everyone else keeps streaming.
+
+Redis and the database are written four times a second, in batches and beside the feed.
+A slow or unreachable store therefore delays history, never prices.
+Up to 50,000 trades wait in memory during an outage; beyond that the oldest are given up.
+
+A paper order is stored before it changes the account, and stored orders are replayed at startup.
+It is refused when the last order book is older than five seconds or holds less than the wanted amount.
 
 ## Tech stack
 
@@ -98,13 +113,16 @@ In the docker deployment, run `API_KEY=secret docker compose up`. The nginx temp
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/health` | status + cache backend (always public) |
+| GET | `/api/health` | `ok`, or `degraded` with the symbols that get no prices; cache backend (always public) |
 | GET | `/api/symbols` | tracked symbols |
 | GET | `/api/metrics/{symbol}` | latest metrics |
 | GET | `/api/orderbook/{symbol}` | cached order book (from Redis) |
 | GET | `/api/history/{symbol}?limit=` | persisted trades (from DB) |
+| GET | `/api/snapshots/{symbol}?limit=` | persisted prices, one per second (from DB) |
 | GET | `/api/trades/{symbol}?limit=` | recent trades (from Redis) |
-| WS  | `/ws/stream/{symbol}` | live (book + metrics) frames |
+| GET | `/api/orders/{symbol}?limit=` | your paper orders (from DB) |
+| POST | `/api/orders` | place a paper order at the market price: `{"symbol": "BTCUSDT", "side": "buy", "qty": 0.5}` |
+| WS  | `/ws/stream/{symbol}` | live (book + metrics) frames; the first one also carries the last five minutes for the charts |
 
 `limit` query params are clamped server-side, so a client cannot read the whole table in one request.
 
@@ -117,7 +135,7 @@ backend/
     cache/        Redis / fakeredis cache
     db/           SQLAlchemy models, engine, repository
     feed/         feed abstraction, simulated + Binance feeds, manager
-    services/     metrics math, paper trading account
+    services/     metrics math, paper trading account, batch writer
     config.py     typed settings (pydantic-settings)
     schemas.py    Pydantic wire models
     state.py      shared singletons (FeedManager)
@@ -125,7 +143,8 @@ backend/
 frontend/
   src/
     api.ts        WS client + REST helpers
-    components/   order book, metrics bar, charts
+    useMarket.ts  connection, symbol and chart state
+    components/   order book, metrics bar, charts, order ticket
   nginx.conf.template   prod reverse proxy config (envsubst-rendered)
 docker-compose.yml
 .github/workflows/ci.yml
@@ -139,6 +158,13 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-All tests run offline (fakeredis + SQLite) and cover the feed, metrics math, paper P&L including position flips, REST endpoints, the WebSocket stream, fanout backpressure, symbol validation, and API-key auth.
+All tests run offline (fakeredis and a temporary SQLite file).
+They cover the feed, metrics math, paper orders and P&L including position flips, REST endpoints, the WebSocket stream, fanout backpressure, storage outages, symbol validation, and API-key auth.
 
-The frontend is typechecked and built in CI via `npm run build` (`tsc && vite build`).
+```bash
+cd frontend
+npm test
+```
+
+The frontend tests cover the connection (other symbols, a late or silent server), price formatting, the charts' data and the order ticket.
+CI also typechecks and builds it via `npm run build` (`tsc && vite build`).

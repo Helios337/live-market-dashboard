@@ -11,9 +11,8 @@ from app.config import settings
 import os
 
 # Default SQLite file lives in backend/data/ (repo root for the app package),
-# one level above app/db/. Create the directory if missing.
+# one level above app/db/.
 _DB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "..", "data")
-os.makedirs(_DB_DIR, exist_ok=True)
 DEFAULT_DB = "sqlite+aiosqlite:///" + os.path.join(_DB_DIR, "market.db")
 
 
@@ -41,7 +40,19 @@ class SnapshotRow(Base):
     ask: Mapped[float] = mapped_column(Float)
 
 
+class OrderRow(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    symbol: Mapped[str] = mapped_column(String(20), index=True)
+    ts: Mapped[int] = mapped_column(BigInteger)
+    side: Mapped[str] = mapped_column(String(4))
+    qty: Mapped[float] = mapped_column(Float)
+    price: Mapped[float] = mapped_column(Float)
+
+
 def make_engine():
+    if not settings.database_url:
+        os.makedirs(_DB_DIR, exist_ok=True)
     url = settings.database_url or DEFAULT_DB
     # SQLite needs check_same_thread False; postgres handles pooling natively
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}

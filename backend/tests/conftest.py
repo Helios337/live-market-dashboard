@@ -1,16 +1,20 @@
 import asyncio
 import os
 import sys
+import tempfile
 
 # Ensure backend/ is importable and offline defaults are set BEFORE app import
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-os.environ.setdefault("FEED", "simulated")
-os.environ.setdefault("SYMBOLS", "BTCUSDT,ETHUSDT")
-os.environ.setdefault("REDIS_URL", "")
-os.environ.setdefault("DATABASE_URL", "")
-os.environ.setdefault("BACKEND_PORT", "4399")
+# Set, not only defaulted: tests must never write into a real database or cache.
+os.environ.update(
+    FEED="simulated",
+    SYMBOLS="BTCUSDT,ETHUSDT",
+    REDIS_URL="",
+    DATABASE_URL=f"sqlite+aiosqlite:///{tempfile.mkdtemp()}/test.db",
+    API_KEY="",
+)
 
 import pytest
 from httpx import ASGITransport, AsyncClient

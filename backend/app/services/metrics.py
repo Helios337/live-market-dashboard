@@ -21,7 +21,10 @@ class MetricsCalc:
 
     def record_volume(self, ts: int, qty: float) -> None:
         self.volume_window.append((ts, qty))
-        cutoff = ts - self.volume_seconds * 1000.0
+        self._expire(ts)
+
+    def _expire(self, now: int) -> None:
+        cutoff = now - self.volume_seconds * 1000.0
         while self.volume_window and self.volume_window[0][0] < cutoff:
             self.volume_window.popleft()
 
@@ -37,5 +40,7 @@ class MetricsCalc:
         idx = min(len(s) - 1, int(0.95 * len(s)))
         return s[idx]
 
-    def volume(self) -> float:
+    def volume(self, now: int) -> float:
+        """Needs the time: without new trades the window still moves on."""
+        self._expire(now)
         return sum(q for _, q in self.volume_window)

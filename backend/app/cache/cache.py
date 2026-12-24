@@ -1,4 +1,4 @@
-import json
+from collections import defaultdict
 from typing import Optional
 
 import redis.asyncio as aioredis
@@ -28,18 +28,24 @@ class Cache:
         # no-op handshake for redis/fakeredis compatibility
         await self._r.ping()
 
-    async def set_book(self, book: OrderBook) -> None:
-        await self._r.set(f"book:{book.symbol}", book.model_dump_json())
+    async def store(self, books: list[OrderBook], trades: list[Trade], keep: int = 500) -> None:
+        """Current books and new trades, in one round trip."""
+        by_symbol: defaultdict[str, list[str]] = defaultdict(list)
+        for trade in trades:
+            by_symbol[trade.symbol].append(trade.model_dump_json())
+        async with self._r.pipeline(transaction=False) as pipe:
+            for book in books:
+                pipe.set(f"book:{book.symbol}", book.model_dump_json())
+            for symbol, rows in by_symbol.items():
+                pipe.rpush(f"trades:{symbol}", *rows[-keep:])
+                pipe.ltrim(f"trades:{symbol}", -keep, -1)
+            await pipe.execute()
 
     async def get_book(self, symbol: str) -> Optional[OrderBook]:
         raw = await self._r.get(f"book:{symbol}")
         if not raw:
             return None
         return OrderBook.model_validate_json(raw)
-
-    async def push_trade(self, trade: Trade, maxlen: int = 500) -> None:
-        await self._r.rpush(f"trades:{trade.symbol}", trade.model_dump_json())
-        await self._r.ltrim(f"trades:{trade.symbol}", -maxlen, -1)
 
     async def get_recent_trades(self, symbol: str, limit: int = 50) -> list[Trade]:
         raws = await self._r.lrange(f"trades:{symbol}", -limit, -1)

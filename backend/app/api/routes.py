@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.auth import require_api_key
-from app.config import settings
 from app.db import repository
-from app.schemas import Metrics, OrderBook, SymbolList
+from app.feed.manager import OrderRejected
+from app.schemas import Metrics, Order, OrderBook, OrderIn, Snapshot, SymbolList
 from app.state import manager
 
 # /api/health stays public so load balancers and container healthchecks
@@ -16,8 +16,10 @@ protected = APIRouter(prefix="/api", dependencies=[Depends(require_api_key)])
 
 @router.get("/health")
 async def health():
-    return {"status": "ok", "symbols": settings.symbol_list,
-            "cache_backend": manager.cache.backend}
+    # Always 200: a silent exchange is no reason to restart the container.
+    stale = manager.stale_symbols()
+    return {"status": "degraded" if stale else "ok", "symbols": manager.list_symbols(),
+            "stale_symbols": stale, "cache_backend": manager.cache.backend}
 
 
 @protected.get("/symbols", response_model=SymbolList)
@@ -58,3 +60,24 @@ async def recent_trades(symbol: str, limit: int = Query(50, ge=1, le=500)):
     symbol = symbol.upper()
     trades = await manager.cache.get_recent_trades(symbol, limit)
     return [t.model_dump() for t in trades]
+
+
+@protected.get("/snapshots/{symbol}", response_model=list[Snapshot])
+async def snapshots(symbol: str, limit: int = Query(300, ge=1, le=2000)):
+    return await repository.get_snapshots(symbol.upper(), limit)
+
+
+@protected.get("/orders/{symbol}", response_model=list[Order])
+async def orders(symbol: str, limit: int = Query(50, ge=1, le=500)):
+    return await repository.get_orders(symbol.upper(), limit)
+
+
+@protected.post("/orders", response_model=Order, status_code=201)
+async def place_order(order: OrderIn):
+    order.symbol = order.symbol.upper()
+    if order.symbol not in manager.states:
+        raise HTTPException(404, f"symbol {order.symbol} not tracked")
+    try:
+        return await manager.place_order(order)
+    except OrderRejected as exc:
+        raise HTTPException(409, str(exc)) from exc

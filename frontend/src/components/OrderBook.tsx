@@ -1,41 +1,33 @@
-import { useMemo } from "react";
-import type { OrderBook } from "../api";
+import type { BookLevel, OrderBook as Book } from "../api";
+import { fmt } from "../format";
 
 const TOP_N = 10;
 
-export function OrderBook({ book }: { book: OrderBook | null }) {
+export function OrderBook({ book, decimals }: { book: Book | null; decimals: number }) {
   const bids = (book?.bids ?? []).slice(0, TOP_N);
   const asks = (book?.asks ?? []).slice(0, TOP_N);
-  const maxSize = useMemo(() => {
-    const all = [...bids, ...asks].map((l) => l.size);
-    return Math.max(1e-6, ...all);
-  }, [bids, asks]);
+  const maxSize = Math.max(1e-6, ...[...bids, ...asks].map((l) => l.size));
+
+  const side = (title: string, kind: "bid" | "ask", levels: BookLevel[]) => (
+    <div>
+      <div className="book-head">{title}</div>
+      {levels.map((l, i) => (
+        <div className={`book-row ${kind}`} key={i}>
+          <div className="depth" style={{ width: `${(l.size / maxSize) * 100}%` }} />
+          <span className="px">{fmt(l.price, decimals)}</span>
+          <span className="sz">{fmt(l.size, 4)}</span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="book">
-      <h3>Order Book</h3>
+    <section className="panel">
+      <h2>Order book</h2>
       <div className="book-cols">
-        <div className="book-side">
-          <div className="book-head">Bids</div>
-          {bids.map((l, i) => (
-            <div className="book-row bid" key={`b${i}`}>
-              <div className="depth" style={{ width: `${(l.size / maxSize) * 100}%` }} />
-              <span className="px">{l.price.toFixed(2)}</span>
-              <span className="sz">{l.size.toFixed(4)}</span>
-            </div>
-          ))}
-        </div>
-        <div className="book-side">
-          <div className="book-head">Asks</div>
-          {asks.map((l, i) => (
-            <div className="book-row ask" key={`a${i}`}>
-              <div className="depth ask" style={{ width: `${(l.size / maxSize) * 100}%` }} />
-              <span className="px">{l.price.toFixed(2)}</span>
-              <span className="sz">{l.size.toFixed(4)}</span>
-            </div>
-          ))}
-        </div>
+        {side("Bids", "bid", bids)}
+        {side("Asks", "ask", asks)}
       </div>
-    </div>
+    </section>
   );
 }

@@ -1,9 +1,24 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+
+from app.schemas import BookLevel
+
+
+def fill_price(levels: list[BookLevel], qty: float) -> float | None:
+    """Average price of a market order that takes `qty` from these levels,
+    best price first. None when they hold less than that."""
+    left, cost = qty, 0.0
+    for level in levels:
+        taken = min(left, level.size)
+        cost += taken * level.price
+        left -= taken
+        if left <= 1e-9:
+            return cost / qty
+    return None
 
 
 @dataclass
 class PaperAccount:
-    """Simulated position that fills against the live trade stream.
+    """Position built from the paper orders placed for one symbol.
     Pure, deterministic math so it is unit-testable without IO."""
 
     position: float = 0.0

@@ -1,6 +1,7 @@
 import asyncio
 import random
 import time
+import zlib
 
 from app.feed.base import Feed
 from app.schemas import BookLevel, OrderBook, Trade
@@ -9,11 +10,12 @@ from app.schemas import BookLevel, OrderBook, Trade
 class SimulatedFeed(Feed):
     """Deterministic random-walk order book + trade stream.
     No network; emits a full book and 1-3 trades every ~100ms.
-    Seeded per symbol so runs are reproducible."""
+    Seeded per symbol so runs are reproducible (hash() would not do: Python
+    salts it anew in every process)."""
 
     def __init__(self, symbol: str, seed: int | None = None, tick_ms: float = 100) -> None:
         super().__init__(symbol)
-        self._rng = random.Random(seed if seed is not None else hash(symbol) % (2**31))
+        self._rng = random.Random(seed if seed is not None else zlib.crc32(symbol.encode()))
         self.tick_ms = tick_ms
         self.mid = self._rng.uniform(100, 5000)
 

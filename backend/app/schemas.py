@@ -1,4 +1,8 @@
-from pydantic import BaseModel, computed_field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+Side = Literal["buy", "sell"]
 
 
 class BookLevel(BaseModel):
@@ -42,7 +46,38 @@ class Trade(BaseModel):
     ts: int
     price: float
     qty: float
-    side: str  # "buy" or "sell"
+    side: Side
+
+
+class Snapshot(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    symbol: str
+    ts: int
+    mid: float
+    bid: float
+    ask: float
+
+
+class OrderIn(BaseModel):
+    """A paper order at the market price."""
+
+    symbol: str
+    side: Side
+    qty: float = Field(ge=1e-8, le=1e9)
+
+
+class Order(OrderIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    ts: int
+    price: float  # average over the book levels it was filled from
+
+
+class ChartPoint(BaseModel):
+    ts: int
+    mid: float | None
+    volume: float
 
 
 class Metrics(BaseModel):
@@ -59,11 +94,6 @@ class Metrics(BaseModel):
     avg_entry: float | None = None
     realized_pnl: float = 0.0
     unrealized_pnl: float = 0.0
-
-
-class SnapshotOut(BaseModel):
-    book: OrderBook
-    metrics: Metrics
 
 
 class SymbolList(BaseModel):
